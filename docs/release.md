@@ -40,7 +40,7 @@ URL scheme **marblejar** (`marblejar://person/<id>`), web path **/marble-jar/**.
   - `marble-jar-macos-aarch64.app.zip` — ad-hoc-signed macOS app
   - `marble-jar-windows-x86_64.zip` — portable Windows app
   - `marble-jar-linux-x86_64.tar.gz` and `marble-jar_<version>_x86_64.deb`
-  - `marble-jar-universal.apk` — signed release APK (arm64-v8a + armeabi-v7a)
+  - `marble-jar-universal.apk` — signed release APK (arm64-v8a)
   - `marble-jar-ios-simulator.zip` — iOS Simulator `.app` (no device signing)
   - `marble-jar-web.zip` — static web build
 
@@ -101,7 +101,7 @@ RUNE_STRICT_KEYS=1 RUNE_VERIFY_MEMO=panic cargo test --workspace --all-targets
   --icon assets/AppIcon.icns --format app-zip --out-dir dist-macos
 
 # Android release APK (SDK/NDK required; CI provides them)
-~/.cargo/bin/rune android build --release --abi arm64-v8a,armeabi-v7a --out-dir dist-android
+~/.cargo/bin/rune android build --release --abi arm64-v8a --out-dir dist-android
 ```
 
 To build a signed Android APK locally, export the same four `RUNE_ANDROID_*`
@@ -130,6 +130,9 @@ Without them `rune android build` falls back to a generated debug keystore.
   Simulator builds are verified/bundled; no device signing or TestFlight.
 - **Android**: package/version/icon/intent filter live in `AndroidManifest.xml`;
   adaptive icon resources live in `android/res/` (passed via `rune.toml [android]`).
+  The APK targets `arm64-v8a` only: the pinned Rune rev's `rune-staging` has a
+  compile-time buffer-size assertion that fails on 32-bit ARM (`armeabi-v7a`), so
+  shipping 64-bit ARM is the supported Android target.
 - **Desktop menus/windows**: `App::standard_menus()` provides standard Edit/Window
   shortcuts; single-instance and URL scheme are set in `src/main.rs`; window is
   1180×820 with 720×520 minimum and adapts at 960px width.

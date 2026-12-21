@@ -69,8 +69,8 @@ node scripts/smoke-web.mjs dist   # needs Playwright + Chromium; see CI for setu
   --name "Marble Jar" --id com.marblejar.app --version "$(./scripts/version.sh)" \
   --icon assets/AppIcon.icns --format app-zip --out-dir dist-macos
 
-# Android APK (needs Android SDK/NDK + targets; ubuntu-latest CI provides them)
-~/.cargo/bin/rune android build --release --abi arm64-v8a,armeabi-v7a --out-dir dist-android
+# Android APK (needs Android SDK/NDK + aarch64-linux-android; ubuntu-latest CI provides them)
+~/.cargo/bin/rune android build --release --abi arm64-v8a --out-dir dist-android
 ```
 
 Run `cargo fmt` and the checks above before declaring any task done. There is no
