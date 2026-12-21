@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Marble Jar — Rune shell prototype</title>
+    <style>
+      @font-face { font-family: "Bricolage Grotesque"; font-weight: 700; src: url("./fonts/BricolageGrotesque_700Bold.ttf"); }
+      @font-face { font-family: "Karla"; font-weight: 400; src: url("./fonts/Karla_400Regular.ttf"); }
+      @font-face { font-family: "Karla SemiBold"; font-weight: 400; src: url("./fonts/Karla_600SemiBold.ttf"); }
+      @font-face { font-family: "Karla"; font-weight: 700; src: url("./fonts/Karla_700Bold.ttf"); }
+      @font-face { font-family: "Caveat SemiBold"; font-weight: 400; src: url("./fonts/Caveat_600SemiBold.ttf"); }
+      :root {
+        --ground: #211410; --board: #2C1D14; --raised: #372417; --hairline: #503722;
+        --shelf-edge: #170D08; --ink: #F5E9D2; --ink-soft: #D8BE98; --ink-faint: #A98F6E;
+        --cream: #FBF3E2; --paper: #F4E8CF; --paper-deep: #EAD9B8; --paper-ink: #2B1E11;
+        --paper-soft: #6B5638; --cherry: #BC3F27; --cherry-deep: #A03420; --honey: #D9A441;
+        --empty-ring: #453019; --boundaries: #BE9A4E; --reliability: #7C9DB4;
+        --accountability: #9A7FA8; --vault: #BB7E5C; --integrity: #5F9E97;
+        --non-judgment: #BE8B93; --generosity: #9AA064;
+        --shadow-board: 0 5px 14px rgba(0,0,0,.4);
+        --shadow-slip: 0 4px 10px rgba(0,0,0,.35);
+        --shadow-composer: 0 6px 16px rgba(0,0,0,.4);
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; background: var(--ground); color: var(--ink); font: 400 16px/1.4 Karla, system-ui, sans-serif; }
+      body { min-height: 100vh; }
+      button { font: inherit; color: inherit; cursor: pointer; }
+      .proto-bar {
+        position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center;
+        gap: 12px; padding: 10px 18px; background: #170D08; border-bottom: 1px solid var(--hairline);
+        font: 600 13px "Karla SemiBold", Karla, sans-serif;
+      }
+      .proto-bar strong { color: var(--honey); letter-spacing: .02em; }
+      .proto-bar .note { color: var(--ink-faint); font-weight: 400; }
+      .seg { display: inline-flex; gap: 6px; }
+      .seg button {
+        padding: 7px 13px; border-radius: 99px; border: 1.5px solid var(--hairline);
+        background: transparent; color: var(--ink-soft); font-size: 13px;
+      }
+      .seg button.on { background: var(--ink); border-color: var(--ink); color: var(--ground); }
+      .shell { padding: 28px 20px 72px; }
+      .desktop { padding: 28px 32px 72px; }
+      .bounded { max-width: 1280px; margin: 0 auto; }
+      .bounded-room { max-width: 1320px; margin: 0 auto; }
+      .narrow { max-width: 680px; margin: 0 auto; }
+      .display { font: 700 40px/1.05 "Bricolage Grotesque", sans-serif; letter-spacing: -.01em; margin: 0; }
+      .display-22 { font: 700 22px/1.2 "Bricolage Grotesque", sans-serif; margin: 0; }
+      .display-30 { font: 700 30px/1.15 "Bricolage Grotesque", sans-serif; margin: 0; }
+      .lede { color: var(--ink-soft); font-size: 15px; line-height: 1.45; margin: 10px 0 0; }
+      .muted { color: var(--ink-faint); }
+      .semi { font-family: "Karla SemiBold", Karla, sans-serif; }
+      .card {
+        background: var(--board); border: 1px solid var(--hairline); border-radius: 20px;
+        padding: 16px; box-shadow: var(--shadow-composer);
+      }
+      .board {
+        background: var(--board); border: 1px solid var(--hairline); border-radius: 20px;
+        padding: 18px; box-shadow: var(--shadow-board); position: relative;
+      }
+      .board::after {
+        content: ""; display: block; height: 5px; background: var(--shelf-edge);
+        margin: 18px -18px -23px; border-radius: 0 0 20px 20px;
+      }
+      .field {
+        display: block; width: 100%; height: 48px; border-radius: 14px; border: 1px solid var(--hairline);
+        background: var(--ground); color: var(--ink); padding: 13px 14px; font: 400 16px Karla, sans-serif;
+      }
+      .field.raised { background: var(--board); }
+      .btn {
+        border: 0; border-radius: 14px; padding: 15px 18px; font: 700 15px Karla, sans-serif;
+      }
+      .btn.cherry { background: var(--cherry); color: var(--cream); }
+      .btn.hairline { background: transparent; border: 1.5px solid var(--hairline); color: var(--ink-soft); }
+      .btn.quiet { background: transparent; color: var(--ink-soft); padding: 8px 6px; font-weight: 600; }
+      .row { display: flex; gap: 10px; align-items: center; }
+      .grow { flex: 1; }
+      .pill {
+        border-radius: 99px; padding: 9px 15px; border: 1.5px solid var(--hairline);
+        background: transparent; color: var(--ink-soft); font: 600 13px "Karla SemiBold", sans-serif;
+      }
+      .pill.on { background: var(--ink); color: var(--ground); border-color: var(--ink); }
+      .tag {
+        display: inline-flex; align-items: center; gap: 7px; border-radius: 99px; padding: 8px 12px;
+        border: 2px solid var(--hairline); background: var(--board); color: var(--ink-soft);
+        font: 400 13px "Karla SemiBold", sans-serif;
+      }
+      .tag::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--dot); }
+      .tag.on { background: var(--dot); border-color: var(--dot); color: var(--paper-ink); }
+      .tag.on::before { background: var(--paper-ink); }
+      .dots { display: flex; gap: 7px; flex-wrap: wrap; margin: 12px 0; }
+      .dot { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--empty-ring); position: relative; }
+      .dot.fill { border-color: transparent; background: var(--hue); }
+      .dot.fill::after {
+        content: ""; position: absolute; width: 34%; height: 34%; left: 20%; top: 16%;
+        border-radius: 50%; background: rgba(255,246,224,.75);
+      }
+      .slip {
+        background: var(--paper); color: var(--paper-ink); border-radius: 6px; padding: 10px 12px 12px;
+        box-shadow: var(--shadow-slip); position: relative;
+      }
+      .slip::before {
+        content: ""; position: absolute; width: 13px; height: 13px; border-radius: 50%;
+        left: 12px; top: -4px; background: var(--pin);
+      }
+      .slip .words { font: 400 20px/1.2 "Caveat SemiBold", cursive; margin-top: 6px; }
+      .slip .meta { color: var(--paper-soft); font-size: 12px; margin-top: 5px; }
+      .section-label {
+        color: var(--ink-soft); font: 400 13.5px "Karla SemiBold", sans-serif;
+        margin: 12px 0 8px; display: block;
+      }
+      .vessel {
+        width: 208px; height: 240px; border: 3px solid var(--ink); border-radius: 26px; margin: 0 auto;
+        position: relative; background: rgba(245,233,210,.05); padding: 14px;
+      }
+      .vessel::before {
+        content: ""; position: absolute; left: 50%; top: -16px; width: 120px; height: 22px;
+        transform: translateX(-50%); background: var(--ink); border-radius: 0 0 10px 10px;
+      }
+      .vessel .pile { display: flex; flex-wrap: wrap; align-content: flex-end; gap: 7px; height: 100%; }
+      .tip { color: var(--ink-soft); font-size: 13px; line-height: 1.4; text-align: center; margin-top: 18px; }
+      .week-slip { display: flex; gap: 10px; }
+      .week-slip .slip { flex: 1; }
+      .chapters { display: flex; gap: 8px; margin-top: 12px; }
+      .banner { margin-top: 10px; background: var(--ground); border: 1px solid var(--hairline); border-radius: 14px; padding: 12px; color: var(--ink-soft); font-size: 13px; }
+      .bars { display: flex; align-items: flex-end; gap: 12px; height: 120px; padding-top: 8px; }
+      .bar { width: 20px; border-radius: 6px 6px 0 0; background: var(--honey); }
+      .bar.neg { background: var(--cherry); }
+      .split-track { display: flex; height: 10px; border-radius: 99px; overflow: hidden; margin: 12px 0 8px; }
+      .legend { display: flex; flex-wrap: wrap; gap: 8px 14px; color: var(--ink-soft); font-size: 12px; }
+      .legend span { display: inline-flex; align-items: center; gap: 6px; }
+      .legend i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+      .stage { display: flex; flex-direction: column; gap: 18px; }
+      .stack { display: flex; flex-direction: column; gap: 18px; }
+      .history { display: flex; flex-direction: column; gap: 12px; }
+      .feed-row { display: flex; gap: 12px; align-items: flex-start; }
+      .feed-rail { width: 3px; align-self: stretch; background: var(--hairline); border-radius: 2px; margin-left: 7px; }
+      .back { background: transparent; border: 0; color: var(--ink); font-size: 34px; line-height: 1; padding: 4px 10px 8px 0; }
+      /* Variant A: narrow single column */
+      .variant-a .shelf-layout, .variant-a .room-layout { display: flex; flex-direction: column; gap: 18px; }
+      .variant-a .rail { order: 2; display: flex; flex-direction: column; gap: 14px; }
+      .variant-a .main { order: 1; display: flex; flex-direction: column; gap: 14px; }
+      .variant-a .boards { display: grid; grid-template-columns: 1fr; gap: 14px; }
+      .variant-a .room-layout .stage, .variant-a .room-layout .stream { order: initial; }
+      .variant-a .composer-compact { display: flex; }
+      /* Variant B: utility rail + board grid (chosen) */
+      .variant-b .shelf-layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 24px; align-items: start; }
+      .variant-b .rail { display: flex; flex-direction: column; gap: 14px; position: sticky; top: 62px; }
+      .variant-b .main { display: flex; flex-direction: column; gap: 14px; }
+      .variant-b .boards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+      .variant-b .room-layout { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 28px; align-items: start; }
+      .variant-b .stage { position: sticky; top: 62px; }
+      .variant-b .composer-compact { display: none; }
+      /* Variant C: sidebar shelf + detail pane, docked composer */
+      .variant-c .shelf-layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 20px; align-items: start; }
+      .variant-c .rail { grid-column: 1; grid-row: 1 / span 2; background: var(--board); border: 1px solid var(--hairline); border-radius: 20px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+      .variant-c .main { grid-column: 2; display: flex; flex-direction: column; gap: 14px; }
+      .variant-c .boards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+      .variant-c .room-layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 20px; align-items: start; }
+      .variant-c .stage { position: sticky; top: 62px; background: var(--ground); border-right: 1px solid var(--hairline); padding-right: 16px; }
+      .variant-c .composer-compact { display: none; }
+      .wide-only { display: none; }
+      .variant-b .wide-only, .variant-c .wide-only { display: initial; }
+      .phone { max-width: 420px; margin: 0 auto; border: 1px solid var(--hairline); border-radius: 28px; padding: 16px; background: var(--ground); }
+      .caption { color: var(--ink-faint); font-size: 12px; margin: 0 0 14px; }
+      @media (max-width: 900px) {
+        .variant-b .shelf-layout, .variant-b .room-layout,
+        .variant-c .shelf-layout, .variant-c .room-layout { grid-template-columns: 1fr; }
+        .variant-b .rail, .variant-b .stage, .variant-c .rail, .variant-c .stage { position: static; grid-column: auto; grid-row: auto; }
+        .variant-b .boards, .variant-c .boards { grid-template-columns: 1fr; }
+        .variant-c .main { grid-column: auto; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="proto-bar">
+      <strong>PROTOTYPE · throwaway shell study</strong>
+      <div class="seg" aria-label="Layout variant">
+        <button data-variant="a">A — Single column</button>
+        <button data-variant="b">B — Rail + board grid / stage + stream</button>
+        <button data-variant="c">C — Sidebar + detail pane</button>
+      </div>
+      <div class="seg" aria-label="Screen">
+        <button data-screen="shelf">Shelf</button>
+        <button data-screen="room">Jar room</button>
+      </div>
+      <span class="note" id="proto-note"></span>
+    </div>
+    <main id="mount" class="shell desktop"></main>
+    <script>
+      const people = [
+        { name: "Maya", count: 7, hues: ["--integrity", "--reliability", "--generosity", "--integrity", "--vault", "--reliability", "--boundaries"] },
+        { name: "Devon", count: 3, hues: ["--accountability", "--integrity", "--reliability"] },
+        { name: "Sam", count: 0, hues: [] },
+      ];
+      const tags = [
+        ["Boundaries", "--boundaries"], ["Reliability", "--reliability"],
+        ["Accountability", "--accountability"], ["Vault", "--vault"],
+        ["Integrity", "--integrity"], ["Non-judgment", "--non-judgment"], ["Generosity", "--generosity"],
+      ];
+      const slips = [
+        { words: "Remembered to call before the meeting", meta: "+1 · Integrity · Dec 21", pin: "--integrity" },
+        { words: "Kept the weekend plan we made", meta: "+1 · Reliability · Dec 21", pin: "--reliability" },
+        { words: "Showed up without being asked", meta: "+1 · Generosity · Dec 18", pin: "--generosity" },
+      ];
+      let variant = "b";
+      let screen = "shelf";
+
+      const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+      const dots = (count, hues = [], bottom = false) => {
+        const cells = [];
+        const total = 20;
+        const filled = Math.max(0, Math.min(total, count));
+        for (let i = 0; i < total; i++) {
+          const filledSlot = bottom ? i >= total - filled : i < filled;
+          const hue = bottom ? hues[hues.length - filled + i] || "--honey" : hues[i] || "--honey";
+          cells.push(`<span class="dot ${filledSlot ? "fill" : ""}" style="--hue: var(${hue || "--honey"})"></span>`);
+        }
+        return `<div class="dots">${cells.join("")}</div>`;
+      };
+      const tagRow = (selected) =>
+        `<div class="row" style="flex-wrap:wrap;gap:8px">${tags
+          .map(([name, hue]) => `<span class="tag ${name === selected ? "on" : ""}" style="--dot: var(${hue})">${name}</span>`)
+          .join("")}</div>`;
+      const composer = (label = "What happened?") => `
+        <div class="card">
+          <h2 class="display-22">Log a moment</h2>
+          <div class="row" style="margin-top:12px;flex-wrap:wrap">
+            ${people.slice(0, 4).map((p, i) => `<span class="pill ${i === 0 ? "on" : ""}" style="${i === 0 ? "background:var(--cherry);border-color:var(--cherry);color:var(--cream)" : ""}">${p.name}</span>`).join("")}
+          </div>
+          <input class="field" style="margin-top:12px" placeholder="${label}" readonly />
+          <span class="section-label">BRAVING tag</span>
+          ${tagRow("Integrity")}
+          <p class="muted" style="font-size:13px;margin:8px 0 12px">Choose right over easy, even unseen.</p>
+          <p class="semi" style="font-size:13px;margin:0 0 8px;color:var(--ink-soft)">For Maya · Integrity</p>
+          <div class="row">
+            <button class="btn hairline grow">− Broke one</button>
+            <button class="btn cherry grow">+ Kept one</button>
+          </div>
+        </div>`;
+      const shelfBoard = (p) => `
+        <article class="board">
+          <h3 class="display-30">${p.name}</h3>
+          <p class="semi" style="font-size:13.5px;color:var(--ink-soft);margin:4px 0 0">${p.count} of 20 · ${p.count * 5}%</p>
+          ${dots(p.count, p.hues)}
+          <div class="row" style="margin-top:8px">
+            <button class="btn quiet">Rename</button>
+            <button class="btn quiet">Remove</button>
+          </div>
+        </article>`;
+      const checklist = () => `
+        <div class="card" style="box-shadow:none;border-radius:14px">
+          <p class="display-22" style="font-size:18px">Begin here</p>
+          <p class="semi" style="font-size:13px;color:var(--ink-soft);margin:8px 0">● Add someone to the shelf</p>
+          <p class="semi" style="font-size:13px;color:var(--ink-soft);margin:8px 0">○ Log a moment with its why</p>
+          <p class="semi" style="font-size:13px;color:var(--ink-soft);margin:8px 0">○ Open the jar and sit with it</p>
+          <button class="btn quiet">Dismiss</button>
+        </div>`;
+      const week = () => `
+        <div class="card" style="box-shadow:none;border-radius:14px">
+          <p class="display-22" style="font-size:18px">This week on the shelf</p>
+          <div class="week-slip" style="margin-top:10px">
+            <div class="slip" style="--pin:var(--integrity)"><div class="words">Maya noticed I kept my word</div><div class="meta">Maya · Integrity · Wed</div></div>
+            <div class="slip" style="--pin:var(--reliability)"><div class="words">Devon showed up on time</div><div class="meta">Devon · Reliability · Tue</div></div>
+          </div>
+        </div>`;
+      const shelfRail = () => `
+        <div class="col" style="display:flex;flex-direction:column;gap:14px">
+          ${checklist()}
+          <div class="row"><input class="field grow" placeholder="Add someone… e.g. Maya" readonly /><button class="btn cherry">Add</button></div>
+          <input class="field" placeholder="Search jars…" readonly />
+          <div class="row"><span class="pill on">Recent</span><span class="pill">Fullest</span><span class="pill">Name</span></div>
+          ${week()}
+        </div>`;
+      const shelfView = () => `
+        <div class="narrow">
+          <h1 class="display">Whose jar are you filling?</h1>
+          <p class="lede">Small moments, collected. Trust is a marble jar — every kept promise adds a marble, every broken one takes one away.</p>
+        </div>
+        <div class="shelf-layout" style="margin-top:24px">
+          <aside class="rail">${shelfRail()}</aside>
+          <section class="main">
+            ${composer("What happened with Maya?")}
+            <div class="boards">
+              ${people.map(shelfBoard).join("")}
+            </div>
+          </section>
+        </div>`;
+      const roomStage = () => `
+        <div class="stage">
+          <div class="row"><button class="back" aria-label="Back to jars">‹</button><span class="display-22" style="font-size:19px">Jar</span></div>
+          <h1 class="display">Maya</h1>
+          <p class="semi" style="color:var(--ink-soft);margin:4px 0 0">7 of 20 marbles · 35%</p>
+          <div class="vessel"><div class="pile">${dots(7, people[0].hues, true).replace('class="dots"', 'class="dots" style="margin:0;height:100%;align-content:flex-end"')}</div></div>
+          <p class="tip">13 marbles to a full jar.</p>
+          <p class="tip" style="color:var(--ink-faint)">Jar no. 1 · collecting</p>
+          <div class="chapters"><span class="pill on">No. 1 · 7</span><span class="pill">No. 2</span></div>
+        </div>`;
+      const roomStream = () => `
+        <div class="stream stack">
+          <div class="card" style="box-shadow:none">
+            <h2 class="display-22">How the weeks read</h2>
+            <div class="bars">
+              <div class="bar" style="height:44px"></div>
+              <div class="bar" style="height:76px"></div>
+              <div class="bar" style="height:32px"></div>
+              <div class="bar neg" style="height:22px"></div>
+              <div class="bar" style="height:92px"></div>
+              <div class="bar" style="height:58px"></div>
+            </div>
+            <div style="height:1px;background:var(--hairline);margin:14px 0"></div>
+            <div class="split-track">
+              <span style="width:28%;background:var(--integrity)"></span>
+              <span style="width:26%;background:var(--reliability)"></span>
+              <span style="width:18%;background:var(--generosity)"></span>
+              <span style="width:16%;background:var(--vault)"></span>
+              <span style="width:12%;background:var(--boundaries)"></span>
+            </div>
+            <div class="legend">
+              <span><i style="background:var(--integrity)"></i>Integrity +2 · −0</span>
+              <span><i style="background:var(--reliability)"></i>Reliability +2 · −0</span>
+              <span><i style="background:var(--generosity)"></i>Generosity +1 · −0</span>
+            </div>
+          </div>
+          ${composer("What happened with Maya?")}
+          <div>
+            <h2 class="display-22">Moments, by week</h2>
+            <div class="history" style="margin-top:12px">
+              ${slips.map((s) => `<div class="feed-row"><div class="feed-rail"></div><div class="slip grow" style="--pin:var(${s.pin})"><div class="words">${s.words}</div><div class="meta">${s.meta}</div></div></div>`).join("")}
+            </div>
+          </div>
+        </div>`;
+      const roomView = () => `
+        <div class="room-layout">
+          ${roomStage()}
+          ${roomStream()}
+        </div>`;
+
+      function render() {
+        const mount = document.getElementById("mount");
+        mount.className = `shell ${variant === "a" ? "narrow" : "desktop"}`;
+        mount.innerHTML = `<div class="variant-${variant}">${screen === "shelf" ? shelfView() : roomView()}</div>`;
+        document.getElementById("proto-note").textContent =
+          variant === "a"
+            ? "Narrow single column (mobile/web baseline), phone-width frame."
+            : variant === "b"
+              ? "Chosen: desktop utility rail + two-column boards; jar room stage + stream."
+              : "Rejected: sidebar shelf + detail pane, denser three-column board grid.";
+        document.querySelectorAll("[data-variant]").forEach((b) => b.classList.toggle("on", b.dataset.variant === variant));
+        document.querySelectorAll("[data-screen]").forEach((b) => b.classList.toggle("on", b.dataset.screen === screen));
+      }
+      document.querySelectorAll("[data-variant]").forEach((b) => b.addEventListener("click", () => { variant = b.dataset.variant; render(); }));
+      document.querySelectorAll("[data-screen]").forEach((b) => b.addEventListener("click", () => { screen = b.dataset.screen; render(); }));
+      render();
+    </script>
+  </body>
+</html>
