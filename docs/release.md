@@ -39,7 +39,7 @@ URL scheme **marblejar** (`marblejar://person/<id>`), web path **/marble-jar/**.
   creates (or updates) the GitHub Release for `v<version>`, attaching:
   - `marble-jar-macos-aarch64.app.zip` — ad-hoc-signed macOS app
   - `marble-jar-windows-x86_64.zip` — portable Windows app
-  - `marble-jar-linux-x86_64.tar.gz` and `marble-jar_<version>_x86_64.deb`
+  - `marble-jar-linux-x86_64.tar.gz` and `marble-jar_<version>_amd64.deb`
   - `marble-jar-arm64-v8a.apk` — signed release APK (arm64-v8a)
   - `marble-jar-ios-simulator.zip` — iOS Simulator `.app` (no device signing)
   - `marble-jar-web.zip` — static web build

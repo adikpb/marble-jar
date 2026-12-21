@@ -138,6 +138,9 @@ Biome/TypeScript/npm app build and no Maestro harness.
   `ANDROID_KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`,
   mapped to `RUNE_ANDROID_KEYSTORE`, `RUNE_ANDROID_STORE_PASS`,
   `RUNE_ANDROID_KEY_ALIAS`, `RUNE_ANDROID_KEY_PASS` in `release.yml`.
+- Android ships `arm64-v8a` only: the pinned Rune rev fails to compile 32-bit
+  `armeabi-v7a` (`rune-staging` buffer-size assertion), so do not re-add that ABI
+  without moving the Rune pin and re-verifying all targets.
 - No notarization, App Store/Play Store listings, or paid signing accounts. macOS
   bundles are ad-hoc signed; Windows ZIPs are unsigned; Linux ships tar.gz + deb.
 - Web `dist` assets are relative-path and must stay compatible with Pages subpath
