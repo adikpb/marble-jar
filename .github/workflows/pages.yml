@@ -1,4 +1,4 @@
-name: Pages
+name: Deploy web to GitHub Pages
 
 on:
   push:
@@ -12,36 +12,45 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
-  deploy:
-    name: Export web + deploy to Pages
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+  build:
+    name: Build web bundle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
         with:
-          node-version: '22'
-          cache: npm
-
-      - run: npm ci
-
-      # `expo.experiments.baseUrl` already prefixes every asset link with
-      # `/marble-jar/`, which is the path GitHub Pages serves the site from, so
-      # the artifact layout stays a plain `dist/` directory.
-      - run: npx expo export --platform web --output-dir dist
-
+          toolchain: "1.99.1"
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: linux-web
+      - name: Install wasm-bindgen CLI from Cargo.lock
+        id: bindgen
+        run: |
+          version="$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"/\1/p' | head -n1)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@${{ steps.bindgen.outputs.version }}
+      - name: Build static site
+        run: ./scripts/build-web.sh dist
       - uses: actions/configure-pages@v5
-
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
 
-      - id: deploy
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
         uses: actions/deploy-pages@v4

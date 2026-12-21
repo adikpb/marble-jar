@@ -1,0 +1,279 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  prepare:
+    name: Resolve release version
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      build_number: ${{ steps.version.outputs.build_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - id: version
+        name: Check version metadata
+        run: |
+          version="$(./scripts/version.sh)"
+          build_number="$(./scripts/version.sh --build-number)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "build_number=$build_number" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match Cargo.toml version v$version" >&2
+            exit 1
+          fi
+
+  web:
+    name: Web bundle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.99.1"
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: linux-web
+      - name: Install wasm-bindgen CLI from Cargo.lock
+        id: bindgen
+        run: |
+          version="$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"/\1/p' | head -n1)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@${{ steps.bindgen.outputs.version }}
+      - name: Build web bundle
+        run: |
+          ./scripts/build-web.sh dist
+          (cd dist && zip -qr ../marble-jar-web.zip .)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-release
+          path: marble-jar-web.zip
+          retention-days: 7
+
+  android:
+    name: Android signed APK
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.99.1"
+          targets: aarch64-linux-android,armv7-linux-androideabi
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: linux-android
+      - name: Install pinned Rune CLI
+        run: ./scripts/install-rune-cli.sh
+      - name: Check signing secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          for name in ANDROID_KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              echo "Missing required repository secret: $name" >&2
+              exit 1
+            fi
+          done
+      - name: Decode release keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          umask 077
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
+          test -s "$RUNNER_TEMP/release.keystore"
+      - name: Build signed release APK
+        env:
+          RUNE_ANDROID_KEYSTORE: ${{ runner.temp }}/release.keystore
+          RUNE_ANDROID_STORE_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          RUNE_ANDROID_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          RUNE_ANDROID_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
+        run: rune android build --release --abi arm64-v8a,armeabi-v7a --out-dir dist-android
+      - name: Verify APK signature and manifest
+        run: |
+          apk="$(find dist-android -name '*.apk' -print -quit)"
+          test -n "$apk"
+          version="$(./scripts/version.sh)"
+          build_tools="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -name apksigner -printf '%h\n' | sort -V | tail -n1)"
+          "$build_tools/apksigner" verify --print-certs "$apk"
+          "$build_tools/aapt2" dump badging "$apk" | tee /tmp/apk-badging.txt
+          build_code="$(./scripts/version.sh --build-number)"
+          grep -q "name='com.marblejar.app'" /tmp/apk-badging.txt
+          grep -q "versionCode='$build_code'" /tmp/apk-badging.txt
+          grep -q "versionName='$version'" /tmp/apk-badging.txt
+          echo "Built Marble Jar $version APK: $apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-release
+          path: dist-android/*.apk
+          retention-days: 7
+
+  ios-sim:
+    name: iOS Simulator build
+    needs: prepare
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.99.1"
+          targets: aarch64-apple-ios-sim,aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: macos-ios
+      - name: Build Simulator .app
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
+        run: |
+          ./scripts/ios-app -p marble-jar --target sim --release \
+            --name "Marble Jar" --display-name "Marble Jar" \
+            --bundle-id com.marblejar.app --version "$VERSION" --build-number "$BUILD_NUMBER" \
+            --icon assets/images/icon.png --url-scheme marblejar --out dist-ios
+          plutil -lint "dist-ios/Marble Jar.app/Info.plist"
+          test "$(plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw "dist-ios/Marble Jar.app/Info.plist")" = "marblejar"
+          codesign --verify --strict "dist-ios/Marble Jar.app"
+          ditto -c -k --keepParent "dist-ios/Marble Jar.app" "dist-ios/marble-jar-ios-simulator.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-release
+          path: dist-ios/marble-jar-ios-simulator.zip
+          retention-days: 7
+
+  desktop:
+    name: Desktop bundle (${{ matrix.name }})
+    needs: prepare
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            os: macos-latest
+            icon: assets/AppIcon.icns
+            formats: app-zip
+          - name: Windows
+            os: windows-latest
+            icon: assets/images/icon.png
+            formats: win-zip
+          - name: Linux
+            os: ubuntu-24.04
+            icon: assets/images/icon.png
+            formats: tar-gz,deb
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Linux build libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.99.1"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: desktop-${{ matrix.name }}
+      - name: Install pinned Rune CLI
+        run: ./scripts/install-rune-cli.sh
+      - name: Bundle desktop app
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          rune bundle --package marble-jar --bin marble-jar \
+            --name "Marble Jar" --id com.marblejar.app --version "$VERSION" \
+            --icon "${{ matrix.icon }}" --format "${{ matrix.formats }}" \
+            --out-dir "dist-${{ matrix.name }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.name }}
+          path: |
+            dist-${{ matrix.name }}/*.app.zip
+            dist-${{ matrix.name }}/*.zip
+            dist-${{ matrix.name }}/*.tar.gz
+            dist-${{ matrix.name }}/*.deb
+          retention-days: 7
+
+  publish:
+    name: Publish GitHub Release
+    needs: [prepare, web, android, ios-sim, desktop]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Create or update release and attach artifacts
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          shopt -s nullglob
+          files=(release-assets/*)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No release artifacts were downloaded" >&2
+            exit 1
+          fi
+          printf 'Attaching:\n%s\n' "${files[@]}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${files[@]}" --clobber
+          elif git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" "${files[@]}" --title "Marble Jar $VERSION" --generate-notes
+          else
+            gh release create "$TAG" "${files[@]}" --target "$GITHUB_SHA" --title "Marble Jar $VERSION" --generate-notes
+          fi

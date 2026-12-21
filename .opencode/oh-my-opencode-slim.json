@@ -4,16 +4,25 @@
   "presets": {
     "opencode": {
       "oracle": {
-        "skills_add": ["verification-planning"]
+        "skills_add": [
+          "verification-planning"
+        ]
       },
       "librarian": {
-        "skills_add": ["agent-browser"]
+        "skills_add": [
+          "agent-browser"
+        ]
       },
       "designer": {
-        "skills_add": ["impeccable", "expo-router", "expo-native-ui", "agent-browser"]
+        "skills_add": [
+          "impeccable",
+          "agent-browser"
+        ]
       },
       "fixer": {
-        "skills_add": ["expo-router", "expo-overview", "expo-project-structure", "expo-examples"]
+        "skills_add": [
+          "verification-planning"
+        ]
       }
     }
   }

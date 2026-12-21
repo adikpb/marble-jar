@@ -1,0 +1,13 @@
+[dev]
+patch = ["src/view.rs", "src/ui/**/*.rs"]
+features = []
+bin = "marble-jar"
+
+[android]
+res = "android/res"
+
+[bundle]
+name = "Marble Jar"
+id = "com.marblejar.app"
+icon = "assets/AppIcon.icns"
+schemes = ["marblejar"]

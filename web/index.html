@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <title>Marble Jar</title>
+    <meta
+      name="description"
+      content="A marble jar for trust — small moments, collected."
+    />
+    <meta name="theme-color" content="#211410" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="icon" type="image/png" href="./icons/favicon.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        overscroll-behavior: none;
+        touch-action: pinch-zoom;
+        background-color: #211410;
+      }
+      body {
+        color: #f5e9d2;
+        font-family: Karla, system-ui, sans-serif;
+      }
+      /* Browser surfaces in the world's own palette: lamplight selection,
+         an ink focus ring, and a quiet espresso scrollbar. */
+      ::selection {
+        background-color: #503722;
+        color: #f5e9d2;
+      }
+      :focus-visible {
+        outline: 2px solid #f5e9d2;
+        outline-offset: 2px;
+      }
+      ::-webkit-scrollbar {
+        width: 10px;
+      }
+      ::-webkit-scrollbar-track {
+        background: #211410;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: #503722;
+        border-radius: 6px;
+      }
+      #status {
+        font: 16px system-ui, sans-serif;
+        padding: 24px;
+        color: #d8be98;
+      }
+    </style>
+  </head>
+  <body>
+    <main id="status" aria-live="polite">Loading…</main>
+    <script>
+      // Ask the browser to keep the local ledger around (WebKit can evict
+      // localStorage after idle periods without persistent storage).
+      if (navigator.storage && typeof navigator.storage.persist === "function") {
+        navigator.storage.persist().catch(() => {});
+      }
+    </script>
+    <script type="module">
+      import init from "./app.js";
+      try {
+        await init({ module_or_path: "./app_bg.wasm" });
+        document.querySelector("#status")?.remove();
+      } catch (error) {
+        const status = document.querySelector("#status");
+        if (status) status.textContent = String(error);
+        console.error(error);
+      }
+    </script>
+  </body>
+</html>

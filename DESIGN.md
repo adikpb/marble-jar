@@ -242,8 +242,8 @@ one lamplight amber, and seven equal-weight muted tag hues held apart from both.
   mauve (Accountability), terracotta (Vault), teal (Integrity), dusty rose
   (Non-judgment), olive (Generosity), plus a desaturated stone for untagged
   marbles. All seven are held at similar lightness so no tag reads as more
-  important than another; the seven are keyed by tag name in `lib/store.ts` and
-  are the single source shared by every screen.
+  important than another; the seven are keyed by tag name in `src/braving.rs`
+  and `src/theme.rs` and are the single source shared by every screen.
 - **Untagged Stone:** the neutral a marble takes when it has no recognized tag,
   so "no tag" never reads as a tag.
 
@@ -293,9 +293,8 @@ button, or a run of body text. Seven hues at once must never form a background.
 
 **The Espresso Rule.** Every surface is a warm dark: ground, board, board-raised.
 There is no light theme and no neutral gray anywhere in the chrome. Light color
-means paper, and paper means a single moment's words. Note that
-`app.json` sets `userInterfaceStyle: automatic` but ships no light tokens — the
-system is dark by construction, not by preference.
+means paper, and paper means a single moment's words. The app ships no light
+tokens — the system is dark by construction, not by preference.
 
 ## Typography
 
@@ -308,9 +307,9 @@ grotesque; set large, it behaves like a hand-lettered shop sign, which is what a
 jar name on a shelf should feel like. Karla is an even, slightly narrow
 workhorse that stays quiet at small sizes on a dark ground. Caveat appears in
 exactly two places — a slip's words and the closing sign-off — and carries every
-human sentence in the product. All three are bundled via
-`@expo-google-fonts` and gated behind the splash screen, so there is no
-first-paint fallback face.
+human sentence in the product. All three are bundled as TTF files in
+`assets/fonts/` and embedded by the app (`src/app.rs`), so there is no
+first-paint fallback face on any target.
 
 ### Hierarchy
 
@@ -346,36 +345,41 @@ contrast.
 
 ## Layout
 
-Single column, no grid, no sidebar, no tab bar. Both routes are scroll views
-capped at `maxWidth: 880` and centered, so the shelf reads as a bounded board on
-a wide screen and as a full-bleed column on a phone. Page padding is 20px
-side/horizontal, 26px top on the shelf and 14px on the jar screen, and 56px
-bottom so the last slip is never flush against the screen edge. Vertical rhythm
-is one scale: 6, 8, 10, 12, 14, 16, 18, 20, 22, 26, with 18–22px reserved for
-the gap that opens a new band of content.
+No tab bar anywhere. Mobile and web use a single column, no grid and no sidebar:
+both screens are scroll views capped at 880px and centered, with 20px side
+padding, 26px top padding on the shelf and 14px on the jar screen, and 56px
+bottom padding so the last slip is never flush against the screen edge.
+Desktop (window width >= 960px) is an adaptive native composition rather than a
+letterboxed phone column: the shelf pairs a 300px utility rail (beginnings,
+add/search/sort, week ribbon) with a two-column board grid and the working
+composer on top (content capped at 1280px); the jar room pairs a 360px stage
+column with a wider stream column for trend, composer and history (capped at
+1320px). The same state, components and handlers drive both compositions.
+Vertical rhythm is one scale: 6, 8, 10, 12, 14, 16, 18, 20, 22, 26, with 18–22px
+reserved for the gap that opens a new band of content.
 
-Vertical order on the shelf is the order of use: question, the beginnings
-checklist (collapsing to a rail once all three land), a compact "Log a
-moment" row with the working composer opening directly below it — one
-stable home in the header, independent of shelf order and scroll depth —
-transient notes (the first-marble payoff, the undo queue), then the shelf
-boards themselves. After the boards comes the footer home for reflection
-and tools — the week's ribbon opening at three slips behind a "Show the
-week" expander, then the add field, search, and sort: the one home for
-all three, on small shelves and large ones alike. On a first run the
-composer rests as a two-line preview and the add row keeps its pre-jar
-home above the bare-shelf sentence. The primary action — logging a
-moment — is above the fold and never behind navigation. On the jar
-screen the order is: name and count, a "Log a moment" jump entry, the
-vessel, chapters, the week chart and tag split, the log composer, then
-the history feed, then the sign-off.
+On mobile/web, vertical order on the shelf is the order of use: question, the
+beginnings checklist (collapsing to a rail once all three land), a compact "Log
+a moment" row with the working composer opening directly below it — one stable
+home in the header, independent of shelf order and scroll depth — transient
+notes (the first-marble payoff, the undo queue), then the shelf boards
+themselves. After the boards comes the footer home for reflection and tools —
+the week's ribbon opening at three slips behind a "Show the week" expander, then
+the add field, search, and sort: the one home for all three, on small shelves
+and large ones alike. On desktop the same regions split across the rail and the
+main column. On a first run the composer rests as a two-line preview and the add
+row keeps its pre-jar home above the bare-shelf sentence. The primary action —
+logging a moment — is above the fold and never behind navigation. On the jar
+screen the order is: name and count, a "Log a moment" jump entry, the vessel,
+chapters, the week chart and tag split, the log composer, then the history feed,
+then the sign-off; on desktop the stage holds the left column while the trend,
+tip, composer and history flow in the right column.
 
 Rows wrap rather than scroll where they can: the jar picker (capped at four
 pills plus the chosen target, the rest one tap away in search via an "All
-jars…" overflow), the seven tag dots,
-the sort chips and the BRAVING legend all `flexWrap`. Only two things scroll
-horizontally, both deliberately: the chapter strip on the jar screen
-(`showsHorizontalScrollIndicator={false}`) and nothing else.
+jars…" overflow), the seven tag dots, the sort chips and the BRAVING legend all
+wrap. Only one thing scrolls horizontally, deliberately: the chapter strip on
+the jar screen.
 
 Density is high on the history feed — slips sit 12px apart under a 3px week
 staff — and low everywhere else. The shelf shows at most 6 fresh marbles in the
@@ -452,7 +456,7 @@ no gradient fills anywhere in the product.
 - **Quiet:** "Rename", "Remove", "Cancel", "Keep", "Add the why", "Show more",
   "Show the week" / "Show less", "What do the seven mean?" / "Hide the seven
   meanings", "All jars…" —
-  `ink-soft`, Karla 600, no fill, no border, `hitSlop` 6–12px. The undo
+  `ink-soft`, Karla 600, no fill, no border, comfortable touch padding. The undo
   action in the removal queue is the same shape in `ink`, so the way back
   reads one step louder than its neighbors.
 - **Pressed:** opacity 0.75 everywhere (0.8 on tag fields). No scale, no color
@@ -503,7 +507,7 @@ no gradient fills anywhere in the product.
 - **Label:** "BRAVING tag" as a Karla 600 13.5px `ink-soft` label above the
   field group, 12px above and 8px below.
 - **Error / disabled:** no disabled state exists. Validation is a single honey
-  hint line below the control with `accessibilityRole="alert"`: "Give the moment
+  hint line below the control with the alert role: "Give the moment
   a few words and a BRAVING tag — every marble has a why."
 
 ### Queues, guides, and beginnings
@@ -524,15 +528,18 @@ no gradient fills anywhere in the product.
 
 ### Navigation
 
-- **Native stack header** (`app/_layout.tsx`): ground background, `ink` tint,
-  `headerShadowVisible: false` — the board edge is the only divider in this
-  world. Titles are Bricolage Grotesque 19px; the screens themselves set their
-  own larger display headings, so the header title is a small locator, not a
-  headline.
-- **Back:** a typographic `‹` at 34px in `ink`, `hitSlop: 12`. No icon library,
-  no arrow glyph font — the product ships zero SVG or icon-font glyphs.
-- **Deep link:** a shelf board is a `Link` wrapping the whole board, labelled
-  "{name}, {count} of 20 marbles".
+- **Jar room header:** a fixed top bar on the ground with no divider — the board
+  edge is the only divider in this world. It holds the back control and a "Jar"
+  locator in Bricolage Grotesque 19px; the screen itself sets the larger display
+  name heading, so the header title is a small locator, not a headline. The shelf
+  has no separate chrome header.
+- **Back:** a typographic `‹` at 34px in `ink` with a comfortable touch target.
+  Escape and Android predictive Back return to the shelf as well; web and native
+  deep links open the jar room directly. No icon library, no arrow glyph font —
+  the product ships zero SVG or icon-font glyphs.
+- **Deep link / board press:** the whole shelf board is the pressable target,
+  labelled "{name}, {count} of 20 marbles". Web uses hash routes (`#/` and
+  `#/person/<id>`); native uses `marblejar://person/<id>`.
 
 ### Marble Dots (signature)
 
@@ -568,11 +575,11 @@ order, with a legend of hue dot, tag name, and `+added · −removed`.
 
 ### Motion
 
-Arrival only, via Reanimated. Shelf boards enter with `FadeInDown`, 420ms,
-staggered 60ms and capped at the sixth board. A just-logged marble enters with
-`ZoomIn`, 380ms. The closing sign-off fades down over 400ms. There is no
-repeating animation, no shimmer, no bounce, and nothing that draws the eye back
-to a control after a tap. Press feedback is a single opacity step.
+Arrival only, via Rune transitions. Shelf boards enter with a short rise and
+fade; a just-logged marble enters with a small scale and fade. Reduced motion
+replaces travel with a fade. There is no repeating animation, no shimmer, no
+bounce, and nothing that draws the eye back to a control after a tap. Press
+feedback is a single opacity step.
 
 ## Do's and Don'ts
 
@@ -583,8 +590,8 @@ to a control after a tap. Press feedback is a single opacity step.
   kicker, or overline anywhere in the product.
 - **Do** build hierarchy from ink → ink-soft → ink-faint and from board over
   ground before reaching for any other device.
-- **Do** give every `Pressable` an `accessibilityRole`, an `accessibilityLabel`
-  that includes the count or state, and a `hitSlop` of at least 6px.
+- **Do** give every interactive element a role, a label that includes the count
+  or state, and a comfortable touch target of at least 44px where practical.
 - **Do** draw a removal as an honest mark: an open ring, a cherry down-bar, a
   darkened slip with struck-through words, and a `−1` in the meta line.
 - **Do** reserve cherry for the surface of a live action or a selected target,
@@ -610,7 +617,7 @@ to a control after a tap. Press feedback is a single opacity step.
   handwriting never swap roles.
 - **Don't** use a hard offset shadow. The one hard edge in the system is a
   shelf board's 5px wood lip; everything else falls off with real blur.
-- **Don't** introduce a light theme or a neutral gray. `userInterfaceStyle:
-  automatic` ships no light tokens, and it must stay that way.
+- **Don't** introduce a light theme or a neutral gray. The app ships no light
+  tokens, and it must stay that way.
 - **Don't** add icon-font or SVG glyphs. The product's only marks are circles,
   the typographic `‹`, and the `+` / `−` on the log pair.

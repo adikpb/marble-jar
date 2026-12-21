@@ -4,7 +4,7 @@
 
 ## Platform
 
-web
+Rune cross-platform app: macOS, Windows, Linux, iOS, Android, and web/PWA
 
 ## Users
 
@@ -20,16 +20,16 @@ A trust ledger built on the marble-jar metaphor and the BRAVING taxonomy (Bounda
 
 ## Operating Context
 
-Personal, private use: logging moments soon after they happen and reviewing jars as a reflection ritual. Runs as a web/PWA build (iOS users use the web build) with a native Android APK as packaging of the same product. No teams, roles, or shared workflows — one person, their relationships, their device.
+Personal, private use: logging moments soon after they happen and reviewing jars as a reflection ritual. One Rune codebase runs on macOS, Windows, Linux, iOS, Android, and the web/PWA, with all data kept locally on the device. No teams, roles, or shared workflows — one person, their relationships, their device.
 
 ## Capabilities and Constraints
 
 - Per-person jars: add a person, view their jar as count of 20 plus percentage with a progress fill.
 - Marbles carry a reason plus a BRAVING tag (`Boundaries`, `Reliability`, `Accountability`, `Vault`, `Integrity`, `Non-judgment`, `Generosity`); removals are first-class, not just additions.
-- Fixed jar capacity: `JAR_CAPACITY` is 20 (see `lib/store.ts`).
-- Local-only data today: expo-sqlite on native, localStorage on web; no accounts, no backend, no sync.
-- Routes: `/` (jar list) and `/person/[id]` (single jar), via Expo Router.
-- Shipping: Android APK built by GitHub Actions (`.github/workflows/android.yml`), web/PWA published to GitHub Pages (`.github/workflows/pages.yml`).
+- Fixed jar capacity: `JAR_CAPACITY` is 20 (see `src/model.rs`).
+- Local-only data: a versioned JSON ledger stored with Rune `Prefs` on every target (`rune.prefs.com.marblejar.app` on web); no accounts, no backend, no sync.
+- Navigation: state-driven shelf and jar room screens; web uses hash routes (`#/` and `#/person/<id>`), native deep links use `marblejar://person/<id>`.
+- Shipping: CI builds and verifies all six targets; web/PWA deploys to GitHub Pages under `/marble-jar/` (`.github/workflows/pages.yml`), Android APK and desktop/Simulator bundles attach to GitHub Releases (`.github/workflows/release.yml`).
 - Explicitly undecided: whether sync, sharing, reminders, or any multi-device story ever exists; whether the 20-marble capacity is tunable.
 
 ## Brand Commitments
@@ -38,7 +38,7 @@ Name "Marble Jar" (slug `marble-jar`, scheme `marblejar`). Established in-app vo
 
 ## Evidence on Hand
 
-Real product content: the seven BRAVING tags and the 20-marble capacity, both in `lib/store.ts`. No testimonials, case studies, press, benchmarks, pricing, or licensing claims exist — future work must not fabricate any.
+Real product content: the seven BRAVING tags (`src/braving.rs`) and the 20-marble capacity (`src/model.rs`). No testimonials, case studies, press, benchmarks, pricing, or licensing claims exist — future work must not fabricate any.
 
 ## Product Principles
 

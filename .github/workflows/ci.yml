@@ -1,160 +1,241 @@
 name: CI
 
 on:
-  pull_request:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.head.ref || github.ref }}
   cancel-in-progress: true
 
 env:
-  NODE_VERSION: '22'
-  # Static preview server used by the Maestro web run.
-  # Matches the `url:` in .maestro/*.yml, so the same flows run against
-  # `npx expo start` locally.
-  WEB_PORT: '8081'
-  # `expo.experiments.baseUrl` makes `expo export` prefix every asset link with
-  # this path (same subpath GitHub Pages serves the site from). The export is
-  # placed in a directory of this name under the serve root, and the URL that
-  # gets probed matches the `url:` in .maestro/*.yml.
-  WEB_BASE_PATH: /marble-jar
-  MAESTRO_CLI_NO_ANALYTICS: '1'
+  CARGO_INCREMENTAL: "0"
+  RUNE_STRICT_KEYS: "1"
+  RUNE_VERIFY_MEMO: panic
 
 jobs:
-  quality:
-    name: Lint + typecheck + web export
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+  check:
+    name: Check and test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
+          python-version: "3.12"
+      - name: Install Linux build libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.99.1"
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: linux-check
+      - name: Install pinned Rune CLI
+        run: ./scripts/install-rune-cli.sh
+      - name: Version metadata agrees
+        run: ./scripts/version.sh >/dev/null
+      - name: Formatting
+        run: cargo fmt --check
+      - name: Rune pins
+        run: rune check --pins-only --wasm-bindgen-cli 0.2.129
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets
+      - name: Unit and headless integration tests
+        run: cargo test --workspace --all-targets
+      - name: Headless scene smoke
+        run: |
+          cargo run -- --list-scenes
+          cargo run -- --scene shelf --snap /tmp/marble-jar-shelf.png --settle --size 1180x820
+          cargo run -- --scene room --snap /tmp/marble-jar-room.png --settle --size 420x860
 
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Biome (format + lint + organize imports)
-        run: npx @biomejs/biome ci .
-
-      - name: TypeScript
-        run: npx tsc --noEmit
-
-      # Native (ios/android) jobs are intentionally omitted here: the Android
-      # APK is built in android.yml, and there is no iOS native build at all
-      # (no macOS runner, no Apple Developer account).
-      - name: Export web bundle
-        run: npx expo export --platform web --output-dir dist
-
-      - name: Upload web build
-        uses: actions/upload-artifact@v4
+  web:
+    name: Web build and browser smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.99.1"
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: linux-web
+      - name: Install wasm-bindgen CLI from Cargo.lock
+        id: bindgen
+        run: |
+          version="$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"/\1/p' | head -n1)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@${{ steps.bindgen.outputs.version }}
+      - name: Build web bundle
+        run: ./scripts/build-web.sh dist
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Playwright Chromium
+        run: |
+          mkdir -p "$RUNNER_TEMP/web-smoke"
+          cd "$RUNNER_TEMP/web-smoke"
+          npm init -y >/dev/null
+          npm install playwright@1.55.0
+          npx playwright install --with-deps chromium
+      - name: Browser smoke test
+        run: |
+          PLAYWRIGHT_MODULE="file://$RUNNER_TEMP/web-smoke/node_modules/playwright/index.mjs" \
+            node scripts/smoke-web.mjs dist
+      - uses: actions/upload-artifact@v4
         with:
           name: web-dist
           path: dist
           retention-days: 7
-          if-no-files-found: error
 
-  e2e-web:
-    name: Maestro E2E (web)
-    needs: quality
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
+  android:
+    name: Android APK
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      # Exported into <serve-root>/marble-jar so the baseUrl-prefixed asset
-      # links resolve against a plain static server.
-      - name: Export web bundle
-        shell: bash
-        run: |
-          mkdir -p "${{ runner.temp }}/site${{ env.WEB_BASE_PATH }}"
-          npx expo export --platform web \
-            --output-dir "${{ runner.temp }}/site${{ env.WEB_BASE_PATH }}"
-
-      - name: Cache Maestro
-        id: cache-maestro
-        uses: actions/cache@v4
+          python-version: "3.12"
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
         with:
-          path: ${{ runner.temp }}/maestro-bin
-          key: maestro-${{ runner.os }}-${{ hashFiles('.maestro/*.yml') }}
-
-      - name: Install Maestro
-        if: steps.cache-maestro.outputs.cache-hit != 'true'
-        shell: bash
-        run: |
-          curl -fsSL "https://get.maestro.mobile.dev" | bash
-          mkdir -p "${{ runner.temp }}/maestro-bin"
-          # Cache the whole install (binary + bundled jars), not just the launcher.
-          cp -R "$HOME/.maestro/." "${{ runner.temp }}/maestro-bin/"
-
-      - name: Add Maestro to PATH
-        shell: bash
-        run: echo "${{ runner.temp }}/maestro-bin/bin" >> "$GITHUB_PATH"
-
-      # Maestro web support is Chromium-based and downloads a managed Chromium
-      # on first run; no system Chrome needed.
-      - name: Warm up Maestro web driver
-        shell: bash
-        run: maestro --version
-
-      - name: Serve exported web build
-        shell: bash
-        run: |
-          nohup npx --yes serve@14 "${{ runner.temp }}/site" \
-            --listen "${{ env.WEB_PORT }}" --no-clipboard \
-            >"${{ runner.temp }}/serve.log" 2>&1 &
-          echo "$!" > "${{ runner.temp }}/serve.pid"
-          for i in $(seq 1 90); do
-            if curl -fsS "http://localhost:${{ env.WEB_PORT }}${{ env.WEB_BASE_PATH }}/" >/dev/null 2>&1; then
-              echo "static server ready on ${{ env.WEB_PORT }}"
-              exit 0
-            fi
-            sleep 1
-          done
-          echo "static server did not become ready; log:" >&2
-          cat "${{ runner.temp }}/serve.log" >&2
-          exit 1
-
-      - name: Upload Maestro flow results on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
+          toolchain: "1.99.1"
+          targets: aarch64-linux-android,armv7-linux-androideabi
+      - uses: Swatinem/rust-cache@v2
         with:
-          name: maestro-report
-          path: ${{ runner.temp }}/maestro-logs
+          shared-key: linux-android
+      - name: Install pinned Rune CLI
+        run: ./scripts/install-rune-cli.sh
+      - name: Build debug-signed release APK
+        run: rune android build --release --abi arm64-v8a,armeabi-v7a --out-dir dist-android
+      - name: Inspect APK with aapt2
+        run: |
+          apk="$(find dist-android -name '*.apk' -print -quit)"
+          test -n "$apk"
+          aapt2="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -name aapt2 | sort -V | tail -n1)"
+          "$aapt2" dump badging "$apk" | grep -E '^(package:|application-label:|launchable-activity:)'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk-debug-signed
+          path: dist-android/*.apk
           retention-days: 7
-          if-no-files-found: ignore
 
-      - name: Maestro tests (web)
-        shell: bash
+  ios-sim:
+    name: iOS Simulator build
+    if: github.event_name != 'pull_request'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.99.1"
+          targets: aarch64-apple-ios-sim,aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: macos-ios
+      - name: Build Simulator .app
         run: |
-          # maestro writes --output verbatim and does not create parent dirs,
-          # so the junit writer fails with "No such file or directory" and takes
-          # the real assertion failure down with it.
-          mkdir -p "${{ runner.temp }}/maestro-logs"
-          maestro test .maestro/*.yml --headless --screen-size 1280x800 \
-            --format junit --output "${{ runner.temp }}/maestro-logs/results.xml"
+          version="$(./scripts/version.sh)"
+          build_number="$(./scripts/version.sh --build-number)"
+          ./scripts/ios-app -p marble-jar --target sim --release \
+            --name "Marble Jar" --display-name "Marble Jar" \
+            --bundle-id com.marblejar.app --version "$version" --build-number "$build_number" \
+            --icon assets/images/icon.png --url-scheme marblejar --out dist-ios
+          plutil -lint "dist-ios/Marble Jar.app/Info.plist"
+          test "$(plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw "dist-ios/Marble Jar.app/Info.plist")" = "marblejar"
+          codesign --verify --strict "dist-ios/Marble Jar.app"
+          ditto -c -k --keepParent "dist-ios/Marble Jar.app" "dist-ios/marble-jar-ios-simulator.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-simulator
+          path: dist-ios/marble-jar-ios-simulator.zip
+          retention-days: 7
 
-      - name: Stop static server
-        if: always()
+  desktop:
+    name: Desktop bundle (${{ matrix.name }})
+    if: github.event_name != 'pull_request'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
         shell: bash
-        run: kill "$(cat "${{ runner.temp }}/serve.pid")" 2>/dev/null || true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            os: macos-latest
+            icon: assets/AppIcon.icns
+            formats: app-zip
+          - name: Windows
+            os: windows-latest
+            icon: assets/images/icon.png
+            formats: win-zip
+          - name: Linux
+            os: ubuntu-24.04
+            icon: assets/images/icon.png
+            formats: tar-gz,deb
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Linux build libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.99.1"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: desktop-${{ matrix.name }}
+      - name: Install pinned Rune CLI
+        run: ./scripts/install-rune-cli.sh
+      - name: Bundle desktop app
+        run: |
+          version="$(./scripts/version.sh)"
+          rune bundle --package marble-jar --bin marble-jar \
+            --name "Marble Jar" --id com.marblejar.app --version "$version" \
+            --icon "${{ matrix.icon }}" --format "${{ matrix.formats }}" \
+            --out-dir "dist-${{ matrix.name }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.name }}
+          path: |
+            dist-${{ matrix.name }}/*.app.zip
+            dist-${{ matrix.name }}/*.zip
+            dist-${{ matrix.name }}/*.tar.gz
+            dist-${{ matrix.name }}/*.deb
+          retention-days: 7
